@@ -132,6 +132,14 @@ const products = [
   { id: 'ceppolungo', name: 'Elfetti di Natale', kind: 'Decorazioni natalizie', price: '€ 15,00', amount: 15, image: 'assets/ceppolungo.JPG' },
   { id: 'black', name: 'Cornice Diamont Painting di Natale', kind: 'Decorazioe natalizia', price: '€ 14,00', amount: 14, image: 'assets/black.JPG' },
   { id: 'casafumo', name: 'Casetta', kind: 'Decorazione natalizia', price: '€ 50,00', amount: 50, image: 'assets/casafumo.JPG'},
+  { id: 'grinchdorato', name: 'Cornice Natalizia', kind: 'Decorazioni natalizie', price: '€ 20,00', amount: 20, image: 'assets/grinchdorato.JPG' },
+  { id: 'cornicepannagrigio', name: 'Cornice Natalizia', kind: 'Decorazioni natalizie', price: '€ 20,00', amount: 20, image: 'assets/cornicepannagrigio.JPG' },
+  { id: 'trenolungoalbero', name: 'Villaggio di Natale', kind: 'Decorazioni natalizie', price: '€ 30,00', amount: 30, image: 'assets/trenolungoalbero.JPG' },
+  { id: 'alberonz', name: 'Villaggio di Natale', kind: 'Decorazioni natalizie', price: '€ 25,00', amount: 25, image: 'assets/alberonz.JPG' },
+  { id: 'alberointagliato', name: 'Villaggio di Natale', kind: 'Decorazioni natalizie', price: '€ 20,00', amount: 20, image: 'assets/alberointagliato.JPG' },
+  { id: 'bigliettininonvenduti', name: 'Biglietti piccoli', kind: 'Biglietti da regalare', price: '€ 2,00 CAD', amount: 2, image: 'assets/bigliettininonvenduti.JPG' },
+  { id: 'bigliettinivenduti', name: 'Biglietti piccoli', kind: 'Biglietti da regalare', price: '€ 2,00 CAD', amount: 2, image: 'assets/bigliettinivenduti.JPG' },
+  { id: 'bigliettininuovi', name: 'Biglietti 15x15', kind: 'Biglietti da regalare', price: '€ 3,50 CAD', amount: 3.5, image: 'assets/bigliettininuovi.JPG' },
 
 ];
 
@@ -176,7 +184,7 @@ const categories = [
       'diamontquadroslitta',
       'diamondquadrobabboalbero',
       'diamondquadrobabboslitta',
-      'biglietticoloratipiccoli',
+      'bigliettinivenduti',
       'diamondincorniciatobabboalbero',
       'paintingincorniciatopaesaggio',
       'paintingincorniciatotreno',
@@ -322,8 +330,17 @@ function setStoredValue(key, value) {
 }
 
 const storedWishlist = getStoredValue('pamWishlist', []);
-const multiQuantityProductIds = new Set(['decorazionialbero', 'pallinelunghe']);
-const multiQuantityLimit = 5;
+const multiQuantityLimits = new Map([
+  ['decorazionialbero', 5],
+  ['pallinelunghe', 5],
+  ['bigliettininonvenduti', 3],
+  ['bigliettininuovi', 2]
+]);
+const multiQuantityProductIds = new Set(multiQuantityLimits.keys());
+
+function getMultiQuantityLimit(productId) {
+  return multiQuantityLimits.get(productId) || 1;
+}
 const colorVariantProductId = 'biglietticoloratipiccoli';
 const colorVariants = [
   { id: 'rosa', name: 'Rosa' },
@@ -345,12 +362,13 @@ let wishlist = Array.isArray(storedWishlist)
     }
 
     const storedQuantity = typeof entry === 'string' ? 1 : Number(entry?.quantity);
-    const quantity = multiQuantityProductIds.has(id) ? Math.min(storedQuantity, multiQuantityLimit) : 1;
+    const quantityLimit = getMultiQuantityLimit(id);
+    const quantity = multiQuantityProductIds.has(id) ? Math.min(storedQuantity, quantityLimit) : 1;
     if (!Number.isSafeInteger(quantity) || quantity < 1) return items;
 
     const existing = items.find((item) => item.id === id);
     if (existing) {
-      existing.quantity = Math.min(existing.quantity + quantity, multiQuantityLimit);
+      existing.quantity = Math.min(existing.quantity + quantity, quantityLimit);
     } else {
       items.push({ id, quantity });
     }
@@ -373,8 +391,9 @@ function changeWishlistQuantity(productId, change) {
   }
   const currentQuantity = getWishlistQuantity(productId);
   if (!multiQuantityProductIds.has(productId) && currentQuantity > 0) return;
+  const quantityLimit = getMultiQuantityLimit(productId);
   const quantity = multiQuantityProductIds.has(productId)
-    ? Math.min(currentQuantity + change, multiQuantityLimit)
+    ? Math.min(currentQuantity + change, quantityLimit)
     : Math.min(currentQuantity + change, 1);
   if (!Number.isSafeInteger(quantity)) return;
   wishlist = wishlist.filter((item) => item.id !== productId);
@@ -407,7 +426,7 @@ function playWishlistStars(anchor) {
 
 function playWishlistStarsFromAddition(anchor, productId) {
   if (!productMap.has(productId)) return;
-  const maxQuantity = multiQuantityProductIds.has(productId) ? multiQuantityLimit : 1;
+  const maxQuantity = getMultiQuantityLimit(productId);
   if (getWishlistQuantity(productId) < maxQuantity) playWishlistStars(anchor);
 }
 
@@ -499,7 +518,8 @@ const soldOutProductIds = new Set([
   'babboarcoceppo',
   'cornicescritta',
   'lanterninaarchetta',
-  'lanterninacoto'
+  'lanterninacoto',
+  'bigliettinivenduti',
 ]);
 
 function isSoldOut(productId) {
@@ -814,7 +834,7 @@ function drawWishlist() {
                 <div class="wish-quantity">
                   <button type="button" data-decrease="${p.id}" aria-label="Riduci la quantità di ${p.name}">−</button>
                   <span aria-label="Quantità: ${p.quantity}">${p.quantity}</span>
-                  <button type="button" data-increase="${p.id}" aria-label="Aumenta la quantità di ${p.name}" ${p.quantity >= multiQuantityLimit ? 'disabled' : ''}>+</button>
+                  <button type="button" data-increase="${p.id}" aria-label="Aumenta la quantità di ${p.name}" ${p.quantity >= getMultiQuantityLimit(p.id) ? 'disabled' : ''}>+</button>
                 </div>
                 <span class="wish-price">${p.price} × ${p.quantity} (${formatPrice(Number(p.amount) * p.quantity)})</span>
               ` : `<span class="wish-price">${p.price}</span>`}
@@ -857,7 +877,7 @@ function drawWishlist() {
           : `<button class="add" data-id="${product.id}" aria-label="Scegli il colore di ${name}">+</button>`
         : isSelected
         ? multiQuantityProductIds.has(product.id)
-          ? `<span class="added-label">Aggiunto</span><div class="quantity-actions"><button class="quantity-increase" type="button" data-increase="${product.id}" aria-label="Aggiungi un altro ${name}" ${quantity >= multiQuantityLimit ? 'disabled' : ''}>+</button><span class="quantity-counter" aria-label="Quantità: ${quantity}">${quantity}</span><button class="quantity-decrease" type="button" data-decrease="${product.id}" aria-label="Riduci la quantità di ${name}">−</button></div>`
+          ? `<span class="added-label">Aggiunto</span><div class="quantity-actions"><button class="quantity-increase" type="button" data-increase="${product.id}" aria-label="Aggiungi un altro ${name}" ${quantity >= getMultiQuantityLimit(product.id) ? 'disabled' : ''}>+</button><span class="quantity-counter" aria-label="Quantità: ${quantity}">${quantity}</span><button class="quantity-decrease" type="button" data-decrease="${product.id}" aria-label="Riduci la quantità di ${name}">−</button></div>`
           : `<span class="added-label">Aggiunto</span><button class="remove-from-wishlist" type="button" data-remove="${product.id}" aria-label="Rimuovi ${name} dalla wishlist"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg></button>`
         : `<button class="add" data-id="${product.id}" aria-label="Aggiungi ${name} alla wishlist">+</button>`;
     });
