@@ -839,7 +839,7 @@ function drawWishlist() {
         : null;
     })
     .filter(Boolean);
-  const pricing = getWishlistPricing(items, activeDiscountCode === 'NATALE26');
+  const pricing = getWishlistPricing(items, activeDiscountCode === 'NATALE15');
   const totalBox = document.querySelector('#wishlist-total-price');
 
   if (!totalBox && list) {
@@ -880,13 +880,13 @@ function drawWishlist() {
   const subtotalRow = document.querySelector('#wishlist-subtotal');
   const discountRow = document.querySelector('#wishlist-discount');
   if (subtotalRow && discountRow) {
-    const discountActive = activeDiscountCode === 'NATALE26';
+    const discountActive = activeDiscountCode === 'NATALE15';
     subtotalRow.hidden = !discountActive;
     discountRow.hidden = !discountActive;
     subtotalRow.querySelector('strong').textContent = formatPrice(pricing.subtotalCents / 100);
     const discountLabel = discountRow.querySelector('span');
     const discountAmount = discountRow.querySelector('strong');
-    if (discountLabel) discountLabel.textContent = `Sconto ${activeDiscountCode} (15%)`;
+    if (discountLabel) discountLabel.textContent = 'Sconto (15%)';
     if (discountAmount) discountAmount.textContent = `− ${formatPrice(pricing.discountCents / 100)}`;
   }
 
@@ -894,7 +894,7 @@ function drawWishlist() {
     list.innerHTML = items.length
       ? items.map((p, index) => {
         const linePricing = pricing.lines[index];
-        const priceDisplay = activeDiscountCode === 'NATALE26'
+        const priceDisplay = activeDiscountCode === 'NATALE15'
           ? `<span class="wish-price wish-price-discounted"><s>${multiQuantityProductIds.has(p.id) ? `${p.price} × ${p.quantity} (${formatPrice(linePricing.originalCents / 100)})` : formatPrice(linePricing.originalCents / 100)}</s><strong>${formatPrice(linePricing.discountedCents / 100)}</strong></span>`
           : multiQuantityProductIds.has(p.id)
             ? `<span class="wish-price">${p.price} × ${p.quantity} (${formatPrice(linePricing.originalCents / 100)})</span>`
@@ -971,11 +971,11 @@ const discountStatus = document.querySelector('#discount-status');
 if (discountCodeInput && discountCodeButton) {
   discountCodeButton.addEventListener('click', () => {
     const enteredCode = discountCodeInput.value.trim().toUpperCase();
-    activeDiscountCode = enteredCode === 'NATALE26' ? enteredCode : '';
+    activeDiscountCode = enteredCode === 'NATALE15' ? enteredCode : '';
 
     if (discountStatus) {
       discountStatus.textContent = activeDiscountCode
-        ? 'Codice NATALE26 applicato: sconto del 15% sul totale.'
+        ? 'Sconto del 15% applicato.'
         : 'Codice non valido. Controlla il codice e riprova.';
     }
 
@@ -1035,7 +1035,7 @@ if (bookingForm) {
       telefono: data.get('telefono'),
       messaggio: data.get('messaggio')
     };
-    const discountActive = activeDiscountCode === 'NATALE26'
+    const discountActive = activeDiscountCode === 'NATALE15'
       && discountCodeInput?.value.trim().toUpperCase() === activeDiscountCode;
     const pricing = getWishlistPricing(requestedItems, discountActive);
     const receipt = requestedItems.map((product, index) => {
@@ -1063,7 +1063,7 @@ if (bookingForm) {
       return `${id}${colorLabel}${quantityLabel}`;
     }).join(', '));
     data.set('codice_sconto', discountActive ? activeDiscountCode : 'Non applicato');
-    data.append('scontrino', `${receipt}${discountActive ? `\n\nSubtotale: ${formatPrice(pricing.subtotalCents / 100)}\nSconto NATALE26 (15% sul totale): − ${formatPrice(pricing.discountCents / 100)}` : ''}\n\nTotale indicativo: ${formatPrice(pricing.totalCents / 100)}`);
+    data.append('scontrino', `${receipt}${discountActive ? `\n\nSubtotale: ${formatPrice(pricing.subtotalCents / 100)}\nSconto NATALE15 (15% sul totale): − ${formatPrice(pricing.discountCents / 100)}` : ''}\n\nTotale indicativo: ${formatPrice(pricing.totalCents / 100)}`);
     data.append('_subject', 'Nuova richiesta dal sito Pam di Zenzero');
     data.append('_template', 'table');
 
