@@ -449,6 +449,47 @@ function formatPrice(amount) {
   return Number(amount).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 }
 
+function getWishlistPricing(items, discountActive) {
+  const lines = items.map((item) => ({
+    originalCents: Math.round(Number(item.amount) * 100) * item.quantity,
+    discountCents: 0
+  }));
+  const subtotalCents = lines.reduce((sum, line) => sum + line.originalCents, 0);
+  const discountCents = discountActive ? Math.round(subtotalCents * 0.15) : 0;
+
+  if (discountCents && subtotalCents) {
+    const allocations = lines.map((line, index) => {
+      const exactShare = discountCents * line.originalCents / subtotalCents;
+      const allocatedCents = Math.floor(exactShare);
+      return { index, allocatedCents, remainder: exactShare - allocatedCents };
+    });
+    let remainingCents = discountCents - allocations.reduce((sum, line) => sum + line.allocatedCents, 0);
+
+    allocations
+      .sort((left, right) => right.remainder - left.remainder || left.index - right.index)
+      .forEach((allocation) => {
+        if (remainingCents > 0) {
+          allocation.allocatedCents += 1;
+          remainingCents -= 1;
+        }
+      });
+
+    allocations.forEach(({ index, allocatedCents }) => {
+      lines[index].discountCents = allocatedCents;
+    });
+  }
+
+  return {
+    lines: lines.map((line) => ({
+      ...line,
+      discountedCents: line.originalCents - line.discountCents
+    })),
+    subtotalCents,
+    discountCents,
+    totalCents: subtotalCents - discountCents
+  };
+}
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({
     '&': '&amp;',
@@ -520,6 +561,10 @@ const soldOutProductIds = new Set([
   'lanterninaarchetta',
   'lanterninacoto',
   'bigliettinivenduti',
+  'diamondquadrobabboalbero',
+  'cornice1',
+  'trenolungoalbero',
+  'alberointagliato'
 ]);
 
 function isSoldOut(productId) {
@@ -794,7 +839,7 @@ function drawWishlist() {
         : null;
     })
     .filter(Boolean);
-  const total = items.reduce((sum, item) => sum + Number(item.amount) * item.quantity, 0);
+  const pricing = getWishlistPricing(items, activeDiscountCode === 'NATALE26');
   const totalBox = document.querySelector('#wishlist-total-price');
 
   if (!totalBox && list) {
@@ -804,6 +849,18 @@ function drawWishlist() {
       summary.className = 'wishlist-total wishlist-grand-total';
       summary.innerHTML = '<span>Totale indicativo</span><strong id="wishlist-total-price"></strong>';
       card.append(summary);
+
+      const subtotal = document.createElement('div');
+      subtotal.className = 'wishlist-total wishlist-coupon-row';
+      subtotal.id = 'wishlist-subtotal';
+      subtotal.innerHTML = '<span>Subtotale</span><strong></strong>';
+      card.insertBefore(subtotal, summary);
+
+      const discount = document.createElement('div');
+      discount.className = 'wishlist-total wishlist-coupon-row';
+      discount.id = 'wishlist-discount';
+      discount.innerHTML = '<span></span><strong></strong>';
+      card.insertBefore(discount, summary);
 
       const note = document.createElement('p');
       note.className = 'wishlist-note';
@@ -817,12 +874,32 @@ function drawWishlist() {
 
   if (totalItems) totalItems.textContent = String(totalQuantity);
   if (updatedTotalBox) {
-    updatedTotalBox.textContent = formatPrice(total);
+    updatedTotalBox.textContent = formatPrice(pricing.totalCents / 100);
+  }
+
+  const subtotalRow = document.querySelector('#wishlist-subtotal');
+  const discountRow = document.querySelector('#wishlist-discount');
+  if (subtotalRow && discountRow) {
+    const discountActive = activeDiscountCode === 'NATALE26';
+    subtotalRow.hidden = !discountActive;
+    discountRow.hidden = !discountActive;
+    subtotalRow.querySelector('strong').textContent = formatPrice(pricing.subtotalCents / 100);
+    const discountLabel = discountRow.querySelector('span');
+    const discountAmount = discountRow.querySelector('strong');
+    if (discountLabel) discountLabel.textContent = `Sconto ${activeDiscountCode} (15%)`;
+    if (discountAmount) discountAmount.textContent = `− ${formatPrice(pricing.discountCents / 100)}`;
   }
 
   if (list) {
     list.innerHTML = items.length
-      ? items.map((p) => `
+      ? items.map((p, index) => {
+        const linePricing = pricing.lines[index];
+        const priceDisplay = activeDiscountCode === 'NATALE26'
+          ? `<span class="wish-price wish-price-discounted"><s>${multiQuantityProductIds.has(p.id) ? `${p.price} × ${p.quantity} (${formatPrice(linePricing.originalCents / 100)})` : formatPrice(linePricing.originalCents / 100)}</s><strong>${formatPrice(linePricing.discountedCents / 100)}</strong></span>`
+          : multiQuantityProductIds.has(p.id)
+            ? `<span class="wish-price">${p.price} × ${p.quantity} (${formatPrice(linePricing.originalCents / 100)})</span>`
+            : `<span class="wish-price">${p.price}</span>`;
+        return `
           <div class="wish-row ${isSoldOut(p.id) ? 'sold-out-item' : ''}">
             <img src="${p.image}" alt="" data-product-id="${p.id}">
             <div class="wish-product-info">
@@ -836,14 +913,15 @@ function drawWishlist() {
                   <span aria-label="Quantità: ${p.quantity}">${p.quantity}</span>
                   <button type="button" data-increase="${p.id}" aria-label="Aumenta la quantità di ${p.name}" ${p.quantity >= getMultiQuantityLimit(p.id) ? 'disabled' : ''}>+</button>
                 </div>
-                <span class="wish-price">${p.price} × ${p.quantity} (${formatPrice(Number(p.amount) * p.quantity)})</span>
-              ` : `<span class="wish-price">${p.price}</span>`}
+                ${priceDisplay}
+              ` : priceDisplay}
             </div>
             ${p.color
               ? `<button type="button" data-color-remove="${p.color}" aria-label="Rimuovi ${p.name} ${colorVariants.find((variant) => variant.id === p.color).name} dalla wishlist">×</button>`
               : `<button type="button" data-remove="${p.id}" aria-label="Rimuovi ${p.name} dalla wishlist">×</button>`}
           </div>
-        `).join('')
+        `;
+      }).join('')
       : '<p class="empty">La tua wishlist è ancora vuota.<br>Esplora le creazioni e aggiungi le tue preferite.</p>';
   }
 
@@ -883,6 +961,34 @@ function drawWishlist() {
     });
   }
 
+}
+
+let activeDiscountCode = '';
+const discountCodeInput = document.querySelector('#discount-code');
+const discountCodeButton = document.querySelector('#apply-discount');
+const discountStatus = document.querySelector('#discount-status');
+
+if (discountCodeInput && discountCodeButton) {
+  discountCodeButton.addEventListener('click', () => {
+    const enteredCode = discountCodeInput.value.trim().toUpperCase();
+    activeDiscountCode = enteredCode === 'NATALE26' ? enteredCode : '';
+
+    if (discountStatus) {
+      discountStatus.textContent = activeDiscountCode
+        ? 'Codice NATALE26 applicato: sconto del 15% sul totale.'
+        : 'Codice non valido. Controlla il codice e riprova.';
+    }
+
+    drawWishlist();
+  });
+
+  discountCodeInput.addEventListener('input', () => {
+    if (activeDiscountCode && discountCodeInput.value.trim().toUpperCase() !== activeDiscountCode) {
+      activeDiscountCode = '';
+      if (discountStatus) discountStatus.textContent = '';
+      drawWishlist();
+    }
+  });
 }
 
 const wishlistList = document.querySelector('#wishlist-items');
@@ -929,16 +1035,21 @@ if (bookingForm) {
       telefono: data.get('telefono'),
       messaggio: data.get('messaggio')
     };
-    const receiptTotal = requestedItems.reduce((sum, product) => sum + Number(product.amount) * product.quantity, 0);
-    const receipt = requestedItems.map((product) => {
+    const discountActive = activeDiscountCode === 'NATALE26'
+      && discountCodeInput?.value.trim().toUpperCase() === activeDiscountCode;
+    const pricing = getWishlistPricing(requestedItems, discountActive);
+    const receipt = requestedItems.map((product, index) => {
       const color = product.color ? ` — ${colorVariants.find((variant) => variant.id === product.color).name}` : '';
-      const subtotal = Number(product.amount) * product.quantity;
+      const linePricing = pricing.lines[index];
       return [
         `ID: ${product.id}`,
         `Nome: ${product.name}${color}`,
         `Costo unitario: ${formatPrice(product.amount)}`,
         `Quantità: ${product.quantity}`,
-        `Subtotale: ${formatPrice(subtotal)}`
+        ...(discountActive ? [
+          `Subtotale originale: ${formatPrice(linePricing.originalCents / 100)}`,
+          `Subtotale scontato: ${formatPrice(linePricing.discountedCents / 100)}`
+        ] : [`Subtotale: ${formatPrice(linePricing.originalCents / 100)}`])
       ].join('\n');
     }).join('\n\n');
     data.append('wishlist', requestedItems.map((product) => {
@@ -951,11 +1062,12 @@ if (bookingForm) {
       const quantityLabel = multiQuantityProductIds.has(id) && quantity > 1 ? ` × ${quantity}` : '';
       return `${id}${colorLabel}${quantityLabel}`;
     }).join(', '));
-    data.append('scontrino', `${receipt}\n\nTotale indicativo: ${formatPrice(receiptTotal)}`);
+    data.set('codice_sconto', discountActive ? activeDiscountCode : 'Non applicato');
+    data.append('scontrino', `${receipt}${discountActive ? `\n\nSubtotale: ${formatPrice(pricing.subtotalCents / 100)}\nSconto NATALE26 (15% sul totale): − ${formatPrice(pricing.discountCents / 100)}` : ''}\n\nTotale indicativo: ${formatPrice(pricing.totalCents / 100)}`);
     data.append('_subject', 'Nuova richiesta dal sito Pam di Zenzero');
     data.append('_template', 'table');
 
-    const button = e.target.querySelector('button');
+    const button = e.target.querySelector('button[type="submit"]');
     if (button) {
       button.disabled = true;
       button.textContent = 'Invio in corso…';
@@ -974,8 +1086,10 @@ if (bookingForm) {
       e.target.reset();
       wishlist = [];
       colorPickerOpen = false;
+      activeDiscountCode = '';
+      if (discountStatus) discountStatus.textContent = '';
       drawWishlist();
-      showRequestSummary(requestedItems, contactDetails);
+      showRequestSummary(requestedItems, contactDetails, pricing, discountActive);
     } catch {
       if (status) status.textContent = 'Non riesco a inviare ora. Scrivici a info@pamdizenzero.it.';
     } finally {
@@ -987,7 +1101,7 @@ if (bookingForm) {
   });
 }
 
-function showRequestSummary(items, contactDetails) {
+function showRequestSummary(items, contactDetails, pricing, discountActive) {
   const summary = document.querySelector('#request-summary');
   if (!summary) return;
 
@@ -996,17 +1110,29 @@ function showRequestSummary(items, contactDetails) {
   const contactList = document.querySelector('#summary-contact');
 
   if (itemList) {
-    itemList.replaceChildren(...items.map((item) => {
+    itemList.replaceChildren(...items.map((item, index) => {
       const listItem = document.createElement('li');
       const quantity = multiQuantityProductIds.has(item.id) && item.quantity > 1 ? ` × ${item.quantity}` : '';
       const color = item.color ? ` — ${colorVariants.find((variant) => variant.id === item.color).name}` : '';
-      listItem.innerHTML = `<span>${item.name}${color}${quantity}</span><strong>${multiQuantityProductIds.has(item.id) ? formatPrice(Number(item.amount) * item.quantity) : item.price}</strong>`;
+      const linePricing = pricing.lines[index];
+      const itemPrice = discountActive
+        ? `<s>${formatPrice(linePricing.originalCents / 100)}</s> ${formatPrice(linePricing.discountedCents / 100)}`
+        : multiQuantityProductIds.has(item.id)
+          ? formatPrice(linePricing.originalCents / 100)
+          : item.price;
+      listItem.innerHTML = `<span>${item.name}${color}${quantity}</span><strong>${itemPrice}</strong>`;
       return listItem;
     }));
   }
 
+  const discountEl = document.querySelector('#summary-discount');
+  if (discountEl) {
+    discountEl.hidden = !discountActive;
+    discountEl.querySelector('strong').textContent = `− ${formatPrice(pricing.discountCents / 100)}`;
+  }
+
   const totalEl = document.querySelector('#summary-total');
-  if (totalEl) totalEl.textContent = formatPrice(total);
+  if (totalEl) totalEl.textContent = formatPrice(pricing.totalCents / 100);
 
   if (contactList) {
     contactList.replaceChildren(...[
